@@ -358,6 +358,7 @@ impl Game<'_> {
             selector_metadata_supported: true,
             professions: self.client_professions()?,
             session,
+            peer_ip: None,
             external_server,
             brand: "unknown".into(),
             brand_received: false,
@@ -627,6 +628,7 @@ impl Game<'_> {
             selector_metadata_supported: true,
             professions: self.client_professions()?,
             session,
+            peer_ip: None,
             external_server: false,
             brand: "horizon-studio".into(),
             brand_received: true,
@@ -892,6 +894,7 @@ impl Game<'_> {
             self.native_client_level_unload(&old);
         }
         if self.remote.is_some() {
+            horizon_hooks::voice::engine::on_disconnect();
             self.native_client_disconnecting();
         }
         if let Some(mut r) = self.remote.take() {

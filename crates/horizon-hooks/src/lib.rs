@@ -32,6 +32,7 @@ mod registry;
 pub mod settings;
 pub mod title;
 pub mod tunnel;
+pub mod voice;
 
 use registry::Registry;
 use std::cell::Cell;
@@ -360,6 +361,7 @@ pub mod engine {
         crate::hud::engine::all();
         crate::lang::all();
         crate::title::engine::all();
+        crate::voice::engine::seal();
     }
 
     /// [`Hooks::started`].

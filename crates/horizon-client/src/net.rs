@@ -129,6 +129,8 @@ pub const EXPORT_FENCE: i32 = -1;
 pub enum Event {
     /// Progress text for the connecting screen.
     Status(String),
+    /// Connected TCP server socket address, captured right after login completes.
+    ServerPeer(std::net::SocketAddr),
     /// The server's `minecraft:brand` custom payload.
     Brand(String),
     /// The server runs mods' quiet commands (`horizon_protocol::quiet`).
@@ -222,6 +224,7 @@ impl Event {
                 s.capacity()
             }
             Self::QuietCommands
+            | Self::ServerPeer(_)
             | Self::CustomBooks
             | Self::Reconfiguring
             | Self::ClearDialog
@@ -1652,6 +1655,7 @@ fn run(
     .map_err(e)?;
     c.send(&cfg::Serverbound::ClientInformation(info).encode())
         .map_err(e)?;
+    let peer_addr = c.peer_addr();
     let (mut reader, writer) = c.split();
     *shared_writer.lock().unwrap() =
         Some(QueuedWriter::new(writer).map_err(|error| Reason::plain(error.to_string()))?);
@@ -1666,6 +1670,9 @@ fn run(
         payloads,
         true,
     )?;
+    if let Some(peer) = peer_addr {
+        deliver(send, lang, Event::ServerPeer(peer))?;
+    }
     deliver(
         send,
         lang,

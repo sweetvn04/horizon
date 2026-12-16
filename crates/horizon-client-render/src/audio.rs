@@ -392,6 +392,10 @@ struct ModAudioChunk {
     rate: u32,
     /// Where they were spoken, for distance and direction; none plays them centred.
     at: Option<[f64; 3]>,
+    /// Linear attenuation range in blocks when `at` is `Some`.
+    range: f32,
+    /// Linear scalar gain applied to this chunk.
+    gain: f32,
 }
 impl Mixer {
     fn live_output(&self) -> Option<&AudioOutput> {
@@ -404,6 +408,7 @@ impl Mixer {
     /// Queues `samples` behind what `source` of `mod_id` already has waiting. False, and
     /// nothing queued, when they are empty or the rate is 0, when the source would hold more
     /// than [`MOD_AUDIO_SECONDS`], or when a new source would pass [`MOD_AUDIO_SOURCES`].
+    #[cfg(test)]
     fn push_mod_audio(
         &mut self,
         mod_id: &str,
@@ -411,6 +416,20 @@ impl Mixer {
         samples: &[f32],
         rate: u32,
         at: Option<[f64; 3]>,
+    ) -> bool {
+        self.push_mod_audio_with(mod_id, source, samples, rate, at, None, 1.0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_mod_audio_with(
+        &mut self,
+        mod_id: &str,
+        source: u128,
+        samples: &[f32],
+        rate: u32,
+        at: Option<[f64; 3]>,
+        range: Option<f32>,
+        gain: f32,
     ) -> bool {
         if samples.is_empty() || rate == 0 {
             return false;
@@ -421,6 +440,18 @@ impl Mixer {
             samples: samples.to_vec(),
             rate,
             at,
+            range: range.map_or(MOD_AUDIO_RANGE, |r| {
+                if r.is_finite() {
+                    r.max(0.01)
+                } else {
+                    MOD_AUDIO_RANGE
+                }
+            }),
+            gain: if gain.is_finite() {
+                gain.clamp(0.0, 4.0)
+            } else {
+                1.0
+            },
         };
         match self
             .mod_audio
@@ -503,11 +534,25 @@ impl MixerBackend {
         rate: u32,
         at: Option<[f64; 3]>,
     ) -> bool {
+        self.push_voice_with(mod_id, source, samples, rate, at, None, 1.0)
+    }
+
+    /// Queues a mod/voice audio chunk with custom linear attenuation `range` and `gain`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_voice_with(
+        &self,
+        mod_id: &str,
+        source: u128,
+        samples: &[f32],
+        rate: u32,
+        at: Option<[f64; 3]>,
+        range: Option<f32>,
+        gain: f32,
+    ) -> bool {
         self.live
-            && self
-                .mixer
-                .lock()
-                .is_ok_and(|mut m| m.push_mod_audio(mod_id, source, samples, rate, at))
+            && self.mixer.lock().is_ok_and(|mut m| {
+                m.push_mod_audio_with(mod_id, source, samples, rate, at, range, gain)
+            })
     }
 }
 /// The mixer side of the engine (`Backend`).
@@ -895,6 +940,22 @@ impl Audio {
         at: Option<[f64; 3]>,
     ) -> bool {
         self.backend.push_voice(mod_id, source, samples, rate, at)
+    }
+
+    /// Plays voice audio with an explicit attenuation distance `range` (blocks) and linear `gain`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_voice_with(
+        &self,
+        mod_id: &str,
+        source: u128,
+        samples: &[f32],
+        rate: u32,
+        at: Option<[f64; 3]>,
+        range: Option<f32>,
+        gain: f32,
+    ) -> bool {
+        self.backend
+            .push_voice_with(mod_id, source, samples, rate, at, range, gain)
     }
 }
 
@@ -2033,11 +2094,12 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
                             at[1] - listener[1],
                             at[2] - listener[2],
                         ];
-                        let gain = distance_gain(Some(MOD_AUDIO_RANGE), dot(d, d).sqrt());
+                        let dist_gain =
+                            distance_gain(Some(chunk.range), dot(d, d).sqrt()) * chunk.gain;
                         let [l, r] = stereo_gains(dot(d, right), dot(d, up), dot(d, forward));
-                        [l * gain, r * gain, gain]
+                        [l * dist_gain, r * dist_gain, dist_gain]
                     }
-                    None => [1.0; 3],
+                    None => [chunk.gain; 3],
                 };
                 let step = f64::from(chunk.rate) / f64::from(rate);
                 while f < frames && (*played as usize) < len {

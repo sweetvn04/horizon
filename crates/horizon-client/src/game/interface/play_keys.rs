@@ -47,6 +47,38 @@ impl Game<'_> {
         if self.remote.is_some() && self.remote_key(key)? {
             return Ok(false);
         }
+        if self.screen == Screen::Playing
+            && self.remote.as_ref().is_some_and(|r| r.external_server)
+            && !(key == KeyCode::KeyG && self.has_quick_actions())
+            && let Some(pressed_name) = horizon_client::keybinds::key_name(raw)
+        {
+            for group in horizon_hooks::actions::engine::all() {
+                for &(action_name, _, _) in *group {
+                    let bound = self.settings.keys.get(action_name);
+                    if bound == "key.keyboard.unknown" || bound != pressed_name {
+                        continue;
+                    }
+                    match horizon_hooks::voice::engine::on_key_action(action_name) {
+                        horizon_hooks::voice::KeyOutcome::Ignored => {}
+                        horizon_hooks::voice::KeyOutcome::Handled => return Ok(false),
+                        horizon_hooks::voice::KeyOutcome::OpenPage(page_id) => {
+                            if let Some(page) = horizon_hooks::pages::engine::all()
+                                .iter()
+                                .position(|p| p.id() == page_id)
+                            {
+                                self.panel.recipes_settings_return = Some(Screen::Playing);
+                                self.open_options_at(
+                                    false,
+                                    horizon_client::options_ui::Page::Added(page),
+                                );
+                                self.release_use_for_keybind_screen();
+                                return Ok(false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         match key {
             KeyCode::Escape => match self.screen {
                 Screen::EmoteWheel => self.close_emote_wheel(None),

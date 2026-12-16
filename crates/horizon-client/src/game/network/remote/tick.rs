@@ -54,8 +54,40 @@ impl Game<'_> {
         self.capture_loaded_world();
     }
 
+    pub(super) fn flush_voice_payloads(&self) {
+        if !self.remote.as_ref().is_some_and(|r| r.external_server) {
+            return;
+        }
+        horizon_hooks::voice::engine::tick(|payload| {
+            self.send(S::CustomPayload(
+                horizon_protocol::packets::configuration::CustomPayload {
+                    channel: payload.channel,
+                    data: payload.data,
+                },
+            ));
+        });
+    }
+
     /// One client tick while connected (Minecraft.tick with a ClientLevel).
     pub(super) fn tick_remote_body(&mut self) -> Result<()> {
+        let key_held = |name: &str| {
+            let bound = self.settings.keys.get(name);
+            bound != "key.keyboard.unknown"
+                && horizon_client::keybinds::key_code(bound)
+                    .is_some_and(|code| self.physical_keys.contains(&code))
+        };
+        let (ptt, whisper) = if self.screen == Screen::Playing
+            && self.remote.as_ref().is_some_and(|r| r.external_server)
+        {
+            (
+                key_held("key.horizon.voice_ptt"),
+                key_held("key.horizon.voice_whisper"),
+            )
+        } else {
+            (false, false)
+        };
+        horizon_hooks::voice::engine::set_held_keys(ptt, whisper);
+        self.flush_voice_payloads();
         self.tick_remote_level()?;
         // Its rockets tick after the player (even waiting for chunks), then ParticleEngine.tick.
         self.tick_own_rockets();

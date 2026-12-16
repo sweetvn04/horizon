@@ -213,10 +213,18 @@ pub enum Act {
 /// The server a page asked to join ([`connect`]).
 static CONNECT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// A registered page id requested to open ([`open`]).
+static OPEN: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
 /// From a [`Place::Title`] page's [`Page::act`]: join the server at `address` as Direct
 /// Connection does (the engine's addresses, `friend:<code>` among them), once the act returns.
 pub fn connect(address: impl Into<String>) {
     *CONNECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(address.into());
+}
+
+/// Requests that the options UI switch to the registered page with `page_id` once `act` returns.
+pub fn open(page_id: &'static str) {
+    *OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(page_id);
 }
 
 static PAGES: Registry<dyn Page> = Registry::new();
@@ -239,5 +247,10 @@ pub mod engine {
     /// The server a page asked to join since the last call ([`connect`]).
     pub fn take_connect() -> Option<String> {
         CONNECT.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// The page id another page asked to open since the last call ([`open`]).
+    pub fn take_open() -> Option<&'static str> {
+        OPEN.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 }

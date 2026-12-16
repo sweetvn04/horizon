@@ -213,7 +213,8 @@ impl Game<'_> {
     /// by the caller). The top left corner gives way to the debug screen.
     pub(super) fn draw_extras(&mut self, batch: &mut HudBatch) {
         let map = self.minimap_shown();
-        let visible = |corner| !(self.debug && corner == Corner::TopLeft);
+        let debug = self.debug;
+        let visible = |corner| !(debug && corner == Corner::TopLeft);
         let mut corners = Corners::new(batch.width, batch.height, self.effect_rows_height());
         let atlas = &self.gui.atlas;
         if let Some((map_corner, map_size, view)) = map
@@ -237,6 +238,13 @@ impl Game<'_> {
         }
         self.draw_pvp_hud(batch, &mut corners);
         self.native_render_gui_post(batch, &mut corners);
+        extras_hud::draw_layers(
+            horizon_hooks::hud::engine::all(),
+            batch,
+            &self.gui.atlas,
+            &mut corners,
+            Corner::ALL.map(visible),
+        );
     }
     /// The height the status effect icons take at the top right
     /// (`Hud.extractEffects`: beneficial at y 1, harmful at y 26).

@@ -60,6 +60,11 @@ impl Game<'_> {
             C::CustomPayload(p) if p.channel == horizon_protocol::map_custom_data::CHANNEL => {
                 self.remote_map_custom_data(&p.data);
             }
+            C::CustomPayload(p) if p.channel.starts_with("voicechat:") => {
+                if self.remote.as_ref().is_some_and(|r| r.external_server) {
+                    horizon_hooks::voice::engine::on_custom_payload(&p.channel, &p.data);
+                }
+            }
             // PingDebugMonitor.onPongReceived.
             C::PongResponse(p) => {
                 let delay = self.debug_millis() - p.time;
@@ -89,6 +94,19 @@ impl Game<'_> {
                     r.clocks.clear();
                     r.clock_game_time = 0;
                     self.world.game_time = 0;
+                }
+                if let Some(join) = self
+                    .remote
+                    .as_ref()
+                    .filter(|r| r.external_server)
+                    .map(|r| horizon_hooks::voice::ServerJoin {
+                        peer_ip: r.peer_ip.clone(),
+                        address: r.session.address.clone(),
+                        player_uuid: r.profile,
+                    })
+                {
+                    horizon_hooks::voice::engine::on_play_login(&join);
+                    self.flush_voice_payloads();
                 }
                 // handleLogin makes a new MultiPlayerGameMode (carried index 0) and a
                 // new LocalPlayer (slot 0, no effects, riding nothing: the server

@@ -239,6 +239,11 @@ impl Game<'_> {
                         r.status = s;
                     }
                 }
+                Event::ServerPeer(addr) => {
+                    if let Some(r) = self.remote.as_mut() {
+                        r.peer_ip = Some(addr.ip().to_string());
+                    }
+                }
                 Event::Joined {
                     registries,
                     name,
@@ -285,6 +290,7 @@ impl Game<'_> {
                     }
                 }
                 Event::Reconfiguring => {
+                    horizon_hooks::voice::engine::on_disconnect();
                     self.reset_book_view();
                     // handleConfigurationStart: the held-back chat shows, then
                     // clearClientLevel opens ServerReconfigScreen over no level.

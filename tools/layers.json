@@ -64,6 +64,7 @@
     "horizon-shader-api": "platform",
     "horizon-shaders": "platform",
     "horizon-theme": "platform",
+    "horizon-voicechat": "platform",
     "horizon-addresses": "horizon",
     "horizon-cosmetics": "horizon",
     "horizon-discord": "horizon",

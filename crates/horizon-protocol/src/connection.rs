@@ -353,6 +353,13 @@ impl Connection {
     pub fn recv(&mut self) -> Result<(i32, Vec<u8>)> {
         self.reader.recv()
     }
+    /// Connected remote TCP peer socket address, if this connection runs over TCP.
+    pub fn peer_addr(&self) -> Option<SocketAddr> {
+        match &self.reader.stream {
+            Stream::Tcp(stream) => stream.peer_addr().ok(),
+            Stream::Memory(_) | Stream::Detached => None,
+        }
+    }
     pub fn split(self) -> (ConnReader, ConnWriter) {
         (self.reader, self.writer)
     }

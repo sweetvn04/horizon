@@ -251,6 +251,12 @@ impl OptionsUi {
                         added::Act::Press
                     },
                 );
+                if let Some(target_id) = added::engine::take_open()
+                    && let Some(target) =
+                        self::registered().iter().position(|p| p.id() == target_id)
+                {
+                    self.show(Page::Added(target));
+                }
                 vec![Event::Changed]
             }
             None => Vec::new(),

@@ -279,6 +279,12 @@ impl Game<'_> {
     /// unsigned packet on releases that have one. Before 1.20.5 even a command
     /// without message arguments carries the real last-seen acknowledgement.
     pub(super) fn send_command(&mut self, command: &str) {
+        if self.remote.as_ref().is_some_and(|r| r.external_server)
+            && let Some(reply) = horizon_hooks::voice::engine::on_command(command)
+        {
+            self.system_message(Text::literal(reply));
+            return;
+        }
         let Some(r) = self.remote.as_mut() else {
             return;
         };

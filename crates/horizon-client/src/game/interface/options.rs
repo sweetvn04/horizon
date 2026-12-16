@@ -169,6 +169,7 @@ impl Game<'_> {
         // bindings can also change before the physical key is released.
         self.keys.clear();
         self.set_screen(Screen::Options);
+        self.capture(false);
         self.options_from_title = from_title;
         let minecart_improvements = self.minecart_improvements();
         // Restore fullbright when leaving another server.
@@ -478,7 +479,7 @@ impl Game<'_> {
                         Screen::Paused
                     };
                     self.set_screen(back);
-                    if to_game {
+                    if to_game || (back == Screen::Playing && self.title.is_none()) {
                         self.capture(true);
                     }
                     self.dragging = false;

@@ -17,6 +17,7 @@ mod level_format;
 mod raw_ingress;
 mod recipe_properties;
 mod use_item;
+mod voice;
 
 mod block_entity_data;
 #[cfg(test)]
@@ -562,6 +563,8 @@ pub(super) enum OwnProfile {
 pub(super) struct Remote {
     pub(super) professions: Arc<horizon_client::mobs::villager::ResolvedProfessions>,
     pub session: Session,
+    /// Connected TCP peer IP captured at login (`Event::ServerPeer`).
+    pub(super) peer_ip: Option<String>,
     /// A network session, not the integrated server's memory connection or a replay.
     pub(super) external_server: bool,
     pub brand: String,

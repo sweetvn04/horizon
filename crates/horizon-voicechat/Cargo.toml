@@ -1,0 +1,19 @@
+[package]
+name = "horizon-voicechat"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Simple Voice Chat client audio, protocol, and UI integration for Horizon"
+
+[dependencies]
+horizon-hooks = { path = "../horizon-hooks" }
+horizon-protocol = { path = "../horizon-protocol" }
+aes-gcm = "0.11"
+cpal = "0.16"
+log = "0.4"
+nnnoiseless = { version = "0.5", default-features = false }
+rusty-opus = "1"
+
+[lints]
+workspace = true

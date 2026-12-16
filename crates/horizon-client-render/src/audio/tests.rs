@@ -1151,6 +1151,31 @@ fn mod_audio_is_panned_and_faded_by_where_it_was_spoken() {
 }
 
 #[test]
+fn mod_audio_honors_custom_range_and_gain() {
+    let mut m = Mixer::default();
+    // Whisper range of 12 blocks makes distance 16 completely silent, unlike default 48.
+    assert!(m.push_mod_audio_with(
+        "voice",
+        1,
+        &[0.5; 16],
+        48_000,
+        Some([0.0, 0.0, 16.0]),
+        Some(12.0),
+        1.0
+    ));
+    let mut silent = vec![0.0f32; 16 * 2];
+    mix(&mut m, &mut silent, 2, 48_000);
+    assert!(silent.iter().all(|s| *s == 0.0));
+
+    // Centered audio with explicit gain scales proportionally.
+    assert!(m.push_mod_audio_with("voice", 2, &[0.5; 4], 48_000, None, None, 0.5));
+    let mut scaled = vec![0.0f32; 4 * 2];
+    mix(&mut m, &mut scaled, 2, 48_000);
+    let left: Vec<f32> = scaled.chunks(2).map(|f| f[0]).collect();
+    assert!(left.iter().all(|&s| (s - 0.25).abs() < 1e-6), "{left:?}");
+}
+
+#[test]
 fn output_devices_are_looked_at_again_only_when_the_cards_change() {
     // No fingerprint (not Linux, or the cards could not be read): the list
     // has to be looked at as before.

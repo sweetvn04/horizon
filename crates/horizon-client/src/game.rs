@@ -9088,6 +9088,7 @@ impl Game<'_> {
         pr.lap("pr_camera");
         self.audio
             .set_listener([camera.x, camera.y, camera.z], view_yaw, view_pitch);
+        self.poll_voice_audio([camera.x, camera.y, camera.z]);
         pr.lap("pr_listener");
         let block = [
             camera.x.floor() as i32,
