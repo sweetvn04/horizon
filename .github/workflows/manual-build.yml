@@ -1,0 +1,138 @@
+name: Manual Client Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Nhánh hoặc commit cần build (để trống = custom; gõ main nếu muốn build bản gốc)
+        type: string
+        default: ""
+      platform:
+        description: Hệ điều hành cần build
+        type: choice
+        default: both
+        options:
+          - both
+          - linux
+          - windows
+      profile:
+        description: Profile Cargo (release tối ưu & nhẹ file; fast link nhanh hơn)
+        type: choice
+        default: release
+        options:
+          - release
+          - fast
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Build Linux (x64)
+    if: ${{ inputs.platform != 'windows' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space on Ubuntu runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref_name }}
+
+      - id: rust
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: manual-linux-${{ inputs.profile }}
+
+      - name: Install Linux audio and udev headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+
+      - name: Build horizon-client and horizon-prepare
+        run: |
+          if [[ "${{ inputs.profile }}" == "fast" ]]; then
+            FLAG="--profile fast"
+            OUT="target/fast"
+          else
+            FLAG="--release"
+            OUT="target/release"
+          fi
+          echo "OUT_DIR=$OUT" >> "$GITHUB_ENV"
+          cargo build --locked $FLAG -p horizon-game --bin horizon-client -p horizon-prepare --bin horizon-prepare
+
+      - name: Package Linux archive
+        run: |
+          set -euo pipefail
+          PKG="dist/horizon-linux-x64"
+          mkdir -p "$PKG"
+          cp "$OUT_DIR/horizon-client" "$OUT_DIR/horizon-prepare" "$PKG/"
+          tar czf dist/horizon-linux-x64.tar.gz -C dist horizon-linux-x64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: horizon-linux-x64
+          path: dist/horizon-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: Build Windows (x64)
+    if: ${{ inputs.platform != 'linux' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref_name }}
+
+      - id: rust
+        shell: bash
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: manual-windows-${{ inputs.profile }}
+
+      - name: Build horizon-client and horizon-prepare
+        shell: bash
+        run: |
+          if [[ "${{ inputs.profile }}" == "fast" ]]; then
+            FLAG="--profile fast"
+            OUT="target/fast"
+          else
+            FLAG="--release"
+            OUT="target/release"
+          fi
+          echo "OUT_DIR=$OUT" >> "$GITHUB_ENV"
+          cargo build --locked $FLAG -p horizon-game --bin horizon-client -p horizon-prepare --bin horizon-prepare
+
+      - name: Package Windows zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="dist/horizon-windows-x64"
+          mkdir -p "$PKG"
+          cp "$OUT_DIR/horizon-client.exe" "$OUT_DIR/horizon-prepare.exe" "$PKG/"
+          python tools/ci/fetch_dxc.py "$PKG"
+          (cd dist && 7z a -tzip horizon-windows-x64.zip horizon-windows-x64)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: horizon-windows-x64
+          path: dist/horizon-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
